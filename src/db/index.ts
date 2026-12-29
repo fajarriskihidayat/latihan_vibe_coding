@@ -4,15 +4,7 @@ import * as schema from './schema.js'
 
 const databaseUrl = process.env.DATABASE_URL
 
-export const pool = databaseUrl
-  ? mysql.createPool(databaseUrl)
-  : mysql.createPool({
-      host: 'localhost',
-      port: 3306,
-      user: 'root',
-      password: '',
-      database: 'latihan_vibe_coding',
-    })
+export const pool = mysql.createPool(databaseUrl ?? '')
 
 export const db = drizzle(pool, { schema, mode: 'default' })
 
