@@ -1,7 +1,8 @@
+import { randomUUID } from 'node:crypto'
 import bcrypt from 'bcrypt'
 import { eq } from 'drizzle-orm'
 import { db } from '../db/index.js'
-import { users } from '../db/schema.js'
+import { sessions, users } from '../db/schema.js'
 
 const SALT_ROUNDS = 10
 
@@ -70,4 +71,46 @@ export async function registerUser(input: RegisterUserInput): Promise<void> {
     }
     throw error
   }
+}
+
+export interface LoginUserInput {
+  email: string
+  password: string
+}
+
+export class InvalidCredentialsError extends Error {
+  constructor(message = 'Email atau Password salah') {
+    super(message)
+    this.name = 'InvalidCredentialsError'
+  }
+}
+
+export async function loginUser(input: LoginUserInput): Promise<string> {
+  const email = input.email.trim().toLowerCase()
+
+  const existingUsers = await db
+    .select({ id: users.id, password: users.password })
+    .from(users)
+    .where(eq(users.email, email))
+    .limit(1)
+
+  if (existingUsers.length === 0) {
+    throw new InvalidCredentialsError()
+  }
+
+  const user = existingUsers[0]
+  const isPasswordValid = await bcrypt.compare(input.password, user.password)
+
+  if (!isPasswordValid) {
+    throw new InvalidCredentialsError()
+  }
+
+  const token = randomUUID()
+
+  await db.insert(sessions).values({
+    token,
+    userId: user.id,
+  })
+
+  return token
 }
