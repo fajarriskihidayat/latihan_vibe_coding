@@ -1,4 +1,5 @@
 import { Elysia, t } from 'elysia'
+import { authMiddleware } from '../middleware/auth-middleware.js'
 import {
   EmailAlreadyExistsError,
   InvalidCredentialsError,
@@ -91,4 +92,12 @@ export const usersRoute = new Elysia({ prefix: '/api/users' })
         password: t.String({ minLength: 1 }),
       }),
     }
+  )
+  .use(
+    new Elysia()
+      .use(authMiddleware)
+      .get('/current', ({ currentUser, set }) => {
+        set.status = 200
+        return { data: currentUser }
+      })
   )

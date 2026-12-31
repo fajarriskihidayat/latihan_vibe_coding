@@ -114,3 +114,43 @@ export async function loginUser(input: LoginUserInput): Promise<string> {
 
   return token
 }
+
+export interface CurrentUser {
+  id: number
+  name: string
+  email: string
+  created_at: Date
+}
+
+export class UnauthorizedError extends Error {
+  constructor(message = 'Unauthorized') {
+    super(message)
+    this.name = 'UnauthorizedError'
+  }
+}
+
+export async function getCurrentUser(token: string): Promise<CurrentUser> {
+  const normalizedToken = token.trim()
+
+  if (normalizedToken.length === 0) {
+    throw new UnauthorizedError()
+  }
+
+  const rows = await db
+    .select({
+      id: users.id,
+      name: users.name,
+      email: users.email,
+      created_at: users.createdAt,
+    })
+    .from(sessions)
+    .innerJoin(users, eq(sessions.userId, users.id))
+    .where(eq(sessions.token, normalizedToken))
+    .limit(1)
+
+  if (rows.length === 0) {
+    throw new UnauthorizedError()
+  }
+
+  return rows[0]
+}
