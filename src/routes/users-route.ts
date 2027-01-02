@@ -1,5 +1,8 @@
 import { Elysia, t } from 'elysia'
-import { authMiddleware } from '../middleware/auth-middleware.js'
+import {
+  authMiddleware,
+  extractBearerToken,
+} from '../middleware/auth-middleware.js'
 import {
   EmailAlreadyExistsError,
   InvalidCredentialsError,
@@ -9,15 +12,46 @@ import {
   registerUser,
 } from '../services/users-service.js'
 
+function logSafeError(context: string, error: unknown): void {
+  const err = error as {
+    name?: string
+    cause?: { code?: string; errno?: number }
+  }
+  console.error(context, {
+    name: err?.name ?? 'UnknownError',
+    code: err?.cause?.code,
+    errno: err?.cause?.errno,
+  })
+}
+
 export const usersRoute = new Elysia({ prefix: '/api/users' })
   .onError(({ code, error, set }) => {
     if (code === 'VALIDATION') {
       set.status = 400
-      const firstError = error.all?.[0] as { summary?: string; message?: string } | undefined
+      const firstError = error.all?.[0] as
+        | { summary?: string; message?: string }
+        | undefined
       return {
         error: firstError?.summary || firstError?.message || 'Input tidak valid',
       }
     }
+
+    if (error instanceof EmailAlreadyExistsError) {
+      set.status = 409
+      return { error: error.message }
+    }
+
+    if (
+      error instanceof InvalidCredentialsError ||
+      error instanceof UnauthorizedError
+    ) {
+      set.status = 401
+      return { error: error.message }
+    }
+
+    logSafeError('Users route error:', error)
+    set.status = 500
+    return { error: 'Internal server error' }
   })
   .post(
     '/',
@@ -32,23 +66,9 @@ export const usersRoute = new Elysia({ prefix: '/api/users' })
         return { error: 'Password tidak boleh kosong' }
       }
 
-      try {
-        await registerUser(body)
-        set.status = 201
-        return { data: 'OK' }
-      } catch (error) {
-        if (error instanceof EmailAlreadyExistsError) {
-          set.status = 409
-          return { error: error.message }
-        }
-
-        console.error(
-          'Failed to register user:',
-          error instanceof Error ? error.message : 'Unknown error'
-        )
-        set.status = 500
-        return { error: 'Internal server error' }
-      }
+      await registerUser(body)
+      set.status = 201
+      return { data: 'OK' }
     },
     {
       body: t.Object({
@@ -66,26 +86,12 @@ export const usersRoute = new Elysia({ prefix: '/api/users' })
         return { error: 'Password tidak boleh kosong' }
       }
 
-      try {
-        const token = await loginUser({
-          email: body.email,
-          password: body.password,
-        })
-        set.status = 200
-        return { data: token }
-      } catch (error) {
-        if (error instanceof InvalidCredentialsError) {
-          set.status = 401
-          return { error: error.message }
-        }
-
-        console.error(
-          'Failed to login user:',
-          error instanceof Error ? error.message : 'Unknown error'
-        )
-        set.status = 500
-        return { error: 'Internal server error' }
-      }
+      const token = await loginUser({
+        email: body.email,
+        password: body.password,
+      })
+      set.status = 200
+      return { data: token }
     },
     {
       body: t.Object({
@@ -95,30 +101,21 @@ export const usersRoute = new Elysia({ prefix: '/api/users' })
       }),
     }
   )
+  .delete('/logout', async ({ headers, set }) => {
+    const token = extractBearerToken(headers.authorization)
+    if (!token) {
+      throw new UnauthorizedError()
+    }
+
+    await logoutUser(token)
+    set.status = 200
+    return { data: 'OK' }
+  })
   .use(
     new Elysia()
       .use(authMiddleware)
       .get('/current', ({ currentUser, set }) => {
         set.status = 200
         return { data: currentUser }
-      })
-      .delete('/logout', async ({ authToken, set }) => {
-        try {
-          await logoutUser(authToken)
-          set.status = 200
-          return { data: 'OK' }
-        } catch (error) {
-          if (error instanceof UnauthorizedError) {
-            set.status = 401
-            return { error: error.message }
-          }
-
-          console.error(
-            'Failed to logout user:',
-            error instanceof Error ? error.message : 'Unknown error'
-          )
-          set.status = 500
-          return { error: 'Internal server error' }
-        }
       })
   )

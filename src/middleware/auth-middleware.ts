@@ -31,16 +31,18 @@ export const authMiddleware = new Elysia({ name: 'auth-middleware' }).resolve(
 
     try {
       const currentUser = await getCurrentUser(token)
-      return { currentUser, authToken: token }
+      return { currentUser }
     } catch (error) {
       if (error instanceof UnauthorizedError) {
         return status(401, { error: error.message })
       }
 
-      console.error(
-        'Failed to verify authorization:',
-        error instanceof Error ? error.message : 'Unknown error'
-      )
+      const err = error as { name?: string; cause?: { code?: string; errno?: number } }
+      console.error('Failed to verify authorization:', {
+        name: err?.name ?? 'UnknownError',
+        code: err?.cause?.code,
+        errno: err?.cause?.errno,
+      })
       return status(500, { error: 'Internal server error' })
     }
   }
