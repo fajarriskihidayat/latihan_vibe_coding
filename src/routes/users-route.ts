@@ -3,7 +3,9 @@ import { authMiddleware } from '../middleware/auth-middleware.js'
 import {
   EmailAlreadyExistsError,
   InvalidCredentialsError,
+  UnauthorizedError,
   loginUser,
+  logoutUser,
   registerUser,
 } from '../services/users-service.js'
 
@@ -99,5 +101,24 @@ export const usersRoute = new Elysia({ prefix: '/api/users' })
       .get('/current', ({ currentUser, set }) => {
         set.status = 200
         return { data: currentUser }
+      })
+      .delete('/logout', async ({ authToken, set }) => {
+        try {
+          await logoutUser(authToken)
+          set.status = 200
+          return { data: 'OK' }
+        } catch (error) {
+          if (error instanceof UnauthorizedError) {
+            set.status = 401
+            return { error: error.message }
+          }
+
+          console.error(
+            'Failed to logout user:',
+            error instanceof Error ? error.message : 'Unknown error'
+          )
+          set.status = 500
+          return { error: 'Internal server error' }
+        }
       })
   )

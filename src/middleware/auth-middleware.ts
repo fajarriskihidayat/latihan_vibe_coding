@@ -31,7 +31,7 @@ export const authMiddleware = new Elysia({ name: 'auth-middleware' }).resolve(
 
     try {
       const currentUser = await getCurrentUser(token)
-      return { currentUser }
+      return { currentUser, authToken: token }
     } catch (error) {
       if (error instanceof UnauthorizedError) {
         return status(401, { error: error.message })
